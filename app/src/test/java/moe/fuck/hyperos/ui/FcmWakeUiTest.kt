@@ -8,6 +8,8 @@ import moe.fuck.hyperos.google.FcmApp
 import moe.fuck.hyperos.google.FcmWakePage
 import org.junit.Assert.*
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 
 class FcmWakeUiTest : ActivityUiTest<MainActivity>(MainActivity::class.java) {
@@ -16,11 +18,11 @@ class FcmWakeUiTest : ActivityUiTest<MainActivity>(MainActivity::class.java) {
     private val apps = listOf(FcmApp("app.alpha", "Alpha", false), FcmApp("app.beta", "Beta", false),
         FcmApp("app.system", "系统应用", true))
 
-    private fun show(available: Boolean = true, loadError: Boolean = false, dark: Boolean = false) {
+    private fun show(available: Boolean = true, loadError: Boolean = false, dark: Boolean = false, pageApps: List<FcmApp> = apps) {
         compose.runOnUiThread {
             compose.activity.setContent {
                 XiaoAiTheme(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light) {
-                    FcmWakePage(apps, selected, available, false, loadError, { selected = it }, { retries++ }, {})
+                    FcmWakePage(pageApps, selected, available, false, loadError, { selected = it }, { retries++ }, {})
                 }
             }
         }
@@ -118,5 +120,28 @@ class FcmWakeUiTest : ActivityUiTest<MainActivity>(MainActivity::class.java) {
         compose.runOnIdle { assertEquals(setOf("app.alpha", "app.beta"), selected) }
         compose.onNodeWithText("未选择 0").assertIsSelected()
         compose.onNodeWithText("没有符合条件的应用").assertIsDisplayed()
+    }
+
+    @Test fun disconnectedAppCardsExposeOneDisabledCheckboxPerApp() {
+        show(available = false)
+        compose.onAllNodes(isToggleable()).assertCountEquals(2).assertAll(isNotEnabled()).assertAll(isOff())
+        compose.onNodeWithTag("fcm_app:app.alpha").performScrollTo().performTouchInput { click() }
+        compose.runOnIdle { assertTrue(selected.isEmpty()) }
+        screenshot("fcm-wake-disconnected")
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w320dp-h640dp-port")
+    fun narrowLargeFontCardsKeepLongNamesAndRemovedSelectionsUsable() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        selected = setOf("app.removed")
+        show(pageApps = listOf(FcmApp("moe.fuck.hyperos", "这是一个名称非常长的应用，用于检查大字体显示", false)))
+        compose.onNodeWithTag("fcm_app:app.removed").performScrollTo().assertIsOn()
+        compose.onNodeWithText("未安装").assertIsDisplayed()
+        screenshot("fcm-wake-small-large-font")
+        compose.onNodeWithTag("fcm_app:app.removed").performClick()
+        compose.runOnIdle { assertTrue(selected.isEmpty()) }
+        compose.onNodeWithTag("fcm_app:app.removed").assertDoesNotExist()
+        compose.onNodeWithTag("fcm_app:moe.fuck.hyperos").performScrollTo().performClick().assertIsOn()
+        compose.runOnIdle { assertEquals(setOf("moe.fuck.hyperos"), selected) }
     }
 }

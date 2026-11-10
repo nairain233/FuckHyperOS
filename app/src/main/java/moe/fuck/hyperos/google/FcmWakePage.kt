@@ -1,28 +1,40 @@
 package moe.fuck.hyperos.google
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import moe.fuck.hyperos.R
 import moe.fuck.hyperos.ui.*
 import top.yukonga.miuix.kmp.basic.*
-import top.yukonga.miuix.kmp.preference.CheckboxLocation
-import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -61,9 +73,6 @@ internal fun FcmWakePage(
         }
     }) { padding, modifier ->
         SettingsList(padding, modifier) {
-            item("instructions") {
-                UsageInstructions("白名单保存后即时生效。\n\n空名单会放行全部应用；选择应用后，仅为选中项提供豁免。")
-            }
             item("filters") {
                 Spacer(Modifier.height(12.dp))
                 SearchBar(inputField = {
@@ -73,6 +82,12 @@ internal fun FcmWakePage(
                 }, expanded = expanded, onExpandedChange = { expanded = it }) {}
                 Spacer(Modifier.height(4.dp))
                 FcmAppFilters(filter, candidates.size, selectedCount) { filter = it }
+                Text(
+                    text = "空名单放行全部；勾选后仅放行选中应用。保存后即时生效。",
+                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 16.dp),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
                 if (!available) {
                     InfoCard("需要连接支持 API 102 的框架后保存名单")
                     Spacer(Modifier.height(8.dp))
@@ -86,19 +101,74 @@ internal fun FcmWakePage(
             else {
                 if (visible.isEmpty()) item("empty") { InfoCard("没有符合条件的应用") }
                 items(visible, key = { "app:${it.packageName}" }) { app ->
-                    Card {
-                        CheckboxPreference(title = app.label,
-                            summary = if (app.installed) app.packageName else "未安装 · ${app.packageName}",
-                            checked = app.packageName in selected, enabled = available,
-                            checkboxLocation = CheckboxLocation.End,
-                            onCheckedChange = { checked -> onChange(if (checked) selected + app.packageName else selected - app.packageName) },
-                            modifier = Modifier.testTag("fcm_app:${app.packageName}"))
+                    FcmAppCard(app, app.packageName in selected, available) { checked ->
+                        onChange(if (checked) selected + app.packageName else selected - app.packageName)
                     }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(12.dp))
                 }
             }
         }
     }
+}
+
+@Composable
+private fun FcmAppCard(app: FcmApp, checked: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    Card(Modifier.fillMaxWidth()) {
+        // 整行统一处理选择，复选框只展示状态，避免产生两个无障碍操作节点。
+        Row(
+            modifier = Modifier.fillMaxWidth().testTag("fcm_app:${app.packageName}")
+                .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
+                .padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FcmAppIcon(app)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = app.label,
+                    fontWeight = FontWeight(550),
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = app.packageName,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight(550),
+                    color = colors.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!app.installed) Text(
+                    text = "未安装",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colors.onSurfaceVariantSummary,
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            Checkbox(
+                state = if (checked) ToggleableState.On else ToggleableState.Off,
+                onClick = null,
+                enabled = enabled,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+        }
+    }
+}
+
+@Composable
+private fun FcmAppIcon(app: FcmApp) {
+    val manager = LocalContext.current.packageManager
+    val size = with(LocalDensity.current) { 48.dp.roundToPx() }
+    val fallback = remember(manager, size) { manager.defaultActivityIcon.toBitmap(size, size).asImageBitmap() }
+    val icon by produceState<ImageBitmap?>(null, manager, app.packageName, app.installed, size) {
+        // 图标按可见项在后台读取，不在主线程查询包信息，也不预加载全部应用图标。
+        value = if (app.installed) withContext(Dispatchers.IO) {
+            runCatching { manager.getApplicationIcon(app.packageName).toBitmap(size, size).asImageBitmap() }.getOrNull()
+        } else null
+    }
+    Image(bitmap = icon ?: fallback, contentDescription = null, modifier = Modifier.size(48.dp))
 }
 
 // 使用 Miuix 按钮组成独立胶囊，避免将参考图的筛选项绘制为连在一起的分段容器。
