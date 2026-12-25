@@ -18,7 +18,7 @@ android {
         minSdk = 35
         targetSdk = 37
         versionCode = 1
-        versionName = "1.0.0"
+        versionName = "1"
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -54,10 +54,6 @@ android {
         abortOnError = true
         checkReleaseBuilds = false
     }
-
-    testOptions {
-        unitTests.isIncludeAndroidResources = true
-    }
 }
 
 dependencies {
@@ -72,7 +68,4 @@ dependencies {
     implementation(libs.dexkit)
     testImplementation(libs.junit)
     testImplementation(libs.libxposed.api)
-    testImplementation(libs.robolectric)
-    testImplementation(libs.compose.test.junit)
-    debugImplementation(libs.compose.test.manifest)
 }

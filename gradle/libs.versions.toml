@@ -9,8 +9,6 @@ kotlin = "2.4.20"
 compose = "1.12.0"
 activity = "1.13.0"
 miuix = "0.9.4"
-robolectric = "4.16.1"
-compose-test = "1.12.0"
 
 [plugins]
 agp-app = { id = "com.android.application", version.ref = "agp" }
@@ -27,6 +25,3 @@ compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", v
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose" }
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui-android", version.ref = "miuix" }
 miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference-android", version.ref = "miuix" }
-robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
-compose-test-junit = { module = "androidx.compose.ui:ui-test-junit4", version.ref = "compose-test" }
-compose-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version.ref = "compose-test" }
